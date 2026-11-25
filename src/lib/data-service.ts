@@ -1,0 +1,356 @@
+import {
+  Student,
+  Certificate,
+  GalleryPhoto,
+  SuccessStory,
+  Course,
+  SignatoriesSettings,
+  InstituteSettings,
+} from '@/types';
+import {
+  DEFAULT_COURSES,
+  DEFAULT_SIGNATORIES,
+  DEFAULT_INSTITUTE_SETTINGS,
+} from './constants';
+import { createClient } from './supabase/client';
+
+export const DataService = {
+  // ---------------- STUDENTS ----------------
+  async getStudents(): Promise<Student[]> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('students')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching students from Supabase:', error.message);
+      return [];
+    }
+    return (data as Student[]) || [];
+  },
+
+  async addStudent(student: Omit<Student, 'id' | 'created_at'>): Promise<Student> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('students')
+      .insert([student])
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data as Student;
+  },
+
+  async updateStudent(id: string, updates: Partial<Student>): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase.from('students').update(updates).eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  async deleteStudent(id: string): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase.from('students').delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  // ---------------- CERTIFICATES ----------------
+  async getCertificates(): Promise<Certificate[]> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('certificates')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching certificates from Supabase:', error.message);
+      return [];
+    }
+    return (data as Certificate[]) || [];
+  },
+
+  async getCertificateById(idOrCertNumber: string): Promise<Certificate | null> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('certificates')
+      .select('*')
+      .or(`id.eq.${idOrCertNumber},certificate_id.eq.${idOrCertNumber}`)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return data as Certificate;
+  },
+
+  async generateCertificateId(): Promise<string> {
+    const year = new Date().getFullYear();
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('certificates')
+      .select('certificate_id')
+      .ilike('certificate_id', `AMT-${year}-%`);
+
+    const count = data && !error ? data.length : 0;
+    const nextNumber = count + 1;
+    return `AMT-${year}-${String(nextNumber).padStart(4, '0')}`;
+  },
+
+  async createCertificate(certData: Omit<Certificate, 'id' | 'created_at'>): Promise<Certificate> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('certificates')
+      .insert([certData])
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data as Certificate;
+  },
+
+  async updateCertificateStatus(id: string, status: 'active' | 'revoked'): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase.from('certificates').update({ status }).eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  async deleteCertificate(id: string): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase.from('certificates').delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  // ---------------- COURSES ----------------
+  async getCourses(): Promise<Course[]> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('courses')
+      .select('*')
+      .order('course_name', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      return data as Course[];
+    }
+
+    // If courses table is empty on first setup, seed the 12 standard trades into Supabase:
+    if (!error && data && data.length === 0) {
+      try {
+        await supabase.from('courses').insert(
+          DEFAULT_COURSES.map((c) => ({
+            course_name: c.course_name,
+            duration: c.duration,
+            subjects: c.subjects,
+          }))
+        );
+        const { data: seeded } = await supabase
+          .from('courses')
+          .select('*')
+          .order('course_name', { ascending: true });
+        if (seeded && seeded.length > 0) return seeded as Course[];
+      } catch (seedErr) {
+        console.warn('Could not auto-seed courses into Supabase:', seedErr);
+      }
+    }
+
+    return DEFAULT_COURSES;
+  },
+
+  async updateCourse(id: string, updates: Partial<Course>): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase.from('courses').update(updates).eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  // ---------------- GALLERY PHOTOS ----------------
+  async getGalleryPhotos(): Promise<GalleryPhoto[]> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('gallery_photos')
+      .select('*')
+      .order('sort_order', { ascending: true });
+
+    if (error) {
+      console.error('Error fetching gallery photos from Supabase:', error.message);
+      return [];
+    }
+    return (data as GalleryPhoto[]) || [];
+  },
+
+  async addGalleryPhoto(photo: Omit<GalleryPhoto, 'id' | 'created_at'>): Promise<GalleryPhoto> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('gallery_photos')
+      .insert([photo])
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data as GalleryPhoto;
+  },
+
+  async deleteGalleryPhoto(id: string, photoUrl: string): Promise<boolean> {
+    const supabase = createClient();
+    if (photoUrl && photoUrl.includes('/storage/v1/object/public/gallery-photos/')) {
+      const match = photoUrl.match(/\/storage\/v1\/object\/public\/gallery-photos\/(.+)$/);
+      if (match && match[1]) {
+        await supabase.storage
+          .from('gallery-photos')
+          .remove([decodeURIComponent(match[1])]);
+      }
+    }
+    const { error } = await supabase.from('gallery_photos').delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  async updateGalleryOrder(photos: GalleryPhoto[]): Promise<boolean> {
+    const supabase = createClient();
+    for (let i = 0; i < photos.length; i++) {
+      await supabase
+        .from('gallery_photos')
+        .update({ sort_order: i + 1 })
+        .eq('id', photos[i].id);
+    }
+    return true;
+  },
+
+  async getGalleryFolders(): Promise<string[]> {
+    const photos = await this.getGalleryPhotos();
+    const folders = new Set<string>(['General']);
+    photos.forEach((p) => {
+      if (p.folder && p.folder.trim()) folders.add(p.folder.trim());
+    });
+    return Array.from(folders);
+  },
+
+  // ---------------- SUCCESS STORIES ----------------
+  async getStories(): Promise<SuccessStory[]> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('success_stories')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching stories from Supabase:', error.message);
+      return [];
+    }
+    return (data as SuccessStory[]) || [];
+  },
+
+  async addStory(story: Omit<SuccessStory, 'id' | 'created_at'>): Promise<SuccessStory> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('success_stories')
+      .insert([story])
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data as SuccessStory;
+  },
+
+  async updateStory(id: string, updates: Partial<SuccessStory>): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase.from('success_stories').update(updates).eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  async deleteStory(id: string, photoUrl?: string, videoUrl?: string): Promise<boolean> {
+    const supabase = createClient();
+    const toRemove: string[] = [];
+    if (photoUrl && photoUrl.includes('/storage/v1/object/public/story-photos/')) {
+      const match = photoUrl.match(/\/storage\/v1\/object\/public\/story-photos\/(.+)$/);
+      if (match && match[1]) toRemove.push(decodeURIComponent(match[1]));
+    }
+    if (videoUrl && videoUrl.includes('/storage/v1/object/public/story-photos/')) {
+      const match = videoUrl.match(/\/storage\/v1\/object\/public\/story-photos\/(.+)$/);
+      if (match && match[1]) toRemove.push(decodeURIComponent(match[1]));
+    }
+    if (toRemove.length > 0) {
+      await supabase.storage.from('story-photos').remove(toRemove);
+    }
+
+    const { error } = await supabase.from('success_stories').delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  async getStoryFolders(): Promise<string[]> {
+    const stories = await this.getStories();
+    const folders = new Set<string>(['General']);
+    stories.forEach((s) => {
+      if (s.folder && s.folder.trim()) folders.add(s.folder.trim());
+    });
+    return Array.from(folders);
+  },
+
+  // ---------------- SETTINGS ----------------
+  async getSignatoriesSettings(): Promise<SignatoriesSettings> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('settings')
+      .select('value')
+      .eq('key', 'signatories')
+      .maybeSingle();
+
+    if (!error && data?.value) return data.value as SignatoriesSettings;
+    return DEFAULT_SIGNATORIES;
+  },
+
+  async updateSignatoriesSettings(settings: SignatoriesSettings): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from('settings')
+      .upsert({ key: 'signatories', value: settings, updated_at: new Date().toISOString() });
+    if (error) throw error;
+    return true;
+  },
+
+  async getInstituteSettings(): Promise<InstituteSettings> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('settings')
+      .select('value')
+      .eq('key', 'institute_info')
+      .maybeSingle();
+
+    if (!error && data?.value) return data.value as InstituteSettings;
+    return DEFAULT_INSTITUTE_SETTINGS;
+  },
+
+  async updateInstituteSettings(settings: InstituteSettings): Promise<boolean> {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from('settings')
+      .upsert({ key: 'institute_info', value: settings, updated_at: new Date().toISOString() });
+    if (error) throw error;
+    return true;
+  },
+
+  // ---------------- FILE UPLOAD HELPER ----------------
+  async uploadFile(
+    bucket: 'gallery-photos' | 'story-photos' | 'certificate-assets',
+    file: File,
+    folder: string = 'General'
+  ): Promise<string> {
+    const supabase = createClient();
+    const cleanFolder = folder.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'General';
+    const ext = file.name.split('.').pop();
+    const fileName = `${cleanFolder}/${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${ext}`;
+
+    const { data, error } = await supabase.storage.from(bucket).upload(fileName, file, {
+      cacheControl: '3600',
+      upsert: false,
+    });
+
+    if (error) throw error;
+
+    const { data: publicUrlData } = supabase.storage.from(bucket).getPublicUrl(fileName);
+    return publicUrlData.publicUrl;
+  },
+};
