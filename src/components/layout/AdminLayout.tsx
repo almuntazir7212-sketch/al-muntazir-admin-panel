@@ -42,6 +42,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children }) => {
     if (pathname.includes('/dashboard')) return 'Dashboard Overview';
     if (pathname.includes('/students')) return 'Students Management';
     if (pathname.includes('/certificates')) return 'Certificates & QR Verification';
+    if (pathname.includes('/courses')) return 'Courses & Trade Syllabi';
     if (pathname.includes('/gallery')) return 'Workshop Gallery Photos';
     if (pathname.includes('/stories')) return 'Success Stories Management';
     if (pathname.includes('/settings')) return 'Content & System Settings';

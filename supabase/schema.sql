@@ -27,8 +27,15 @@ CREATE TABLE IF NOT EXISTS public.courses (
     course_name TEXT UNIQUE NOT NULL,
     duration TEXT NOT NULL,
     subjects JSONB NOT NULL DEFAULT '[]'::jsonb,
+    photo_url TEXT DEFAULT '',
+    display_order INTEGER DEFAULT 0,
+    is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE public.courses ADD COLUMN IF NOT EXISTS photo_url TEXT DEFAULT '';
+ALTER TABLE public.courses ADD COLUMN IF NOT EXISTS display_order INTEGER DEFAULT 0;
+ALTER TABLE public.courses ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT true;
 
 -- 4. Certificates Table
 -- Notice: NO certificate image file is stored! Only details are saved.
@@ -121,7 +128,18 @@ INSERT INTO public.settings (key, value) VALUES
     'landline', '+92 66 2240999',
     'whatsapp1', '+92 314 4037212',
     'whatsapp2', '+92 333 4060028',
-    'timings', 'Monday to Saturday: 8:00 AM - 5:00 PM (Friday break: 12:30 PM - 2:30 PM)'
+    'timings', 'Mon–Sat 8:00 AM – 5:00 PM',
+    'hero_headline', 'Premier Technical Training & Trade Center in Kot Addu',
+    'hero_subtext', 'Empowering youth with certified technical trade skills, government-licensed trade tests, and direct international employment pathways.',
+    'about_text', 'Al-Muntazir Technical Training & Trade Center is a leading technical training and certification institute located in Kot Addu, Punjab. Operating under Government Licence No. H.213918-6 and Trade Mark No. 909294, we provide hands-on workshop training across welding, pipe fabrication, electrical, plumbing, and industrial trades.',
+    'footer_text', 'Al-Muntazir Technical Training & Trade Center, Kot Addu. Government Licensed & Trade Marked Technical Institute.',
+    'floating_whatsapp', '+92 314 4037212',
+    'social_links', jsonb_build_object(
+        'facebook', 'https://facebook.com/almuntazirttc',
+        'instagram', 'https://instagram.com/almuntazirttc',
+        'youtube', 'https://youtube.com/@almuntazirttc',
+        'tiktok', ''
+    )
 ))
 ON CONFLICT (key) DO NOTHING;
 
@@ -154,13 +172,15 @@ CREATE POLICY "Admin full access settings" ON public.settings FOR ALL TO authent
 INSERT INTO storage.buckets (id, name, public) VALUES
 ('gallery-photos', 'gallery-photos', true),
 ('story-photos', 'story-photos', true),
-('certificate-assets', 'certificate-assets', true)
+('certificate-assets', 'certificate-assets', true),
+('course-photos', 'course-photos', true)
 ON CONFLICT (id) DO NOTHING;
 
 -- Storage policies:
 CREATE POLICY "Public bucket read access gallery" ON storage.objects FOR SELECT USING (bucket_id = 'gallery-photos');
 CREATE POLICY "Public bucket read access stories" ON storage.objects FOR SELECT USING (bucket_id = 'story-photos');
 CREATE POLICY "Public bucket read access certificate-assets" ON storage.objects FOR SELECT USING (bucket_id = 'certificate-assets');
+CREATE POLICY "Public bucket read access course-photos" ON storage.objects FOR SELECT USING (bucket_id = 'course-photos');
 
 CREATE POLICY "Admin upload access gallery" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'gallery-photos');
 CREATE POLICY "Admin delete access gallery" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'gallery-photos');
@@ -170,3 +190,6 @@ CREATE POLICY "Admin delete access stories" ON storage.objects FOR DELETE TO aut
 
 CREATE POLICY "Admin upload access certificate-assets" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'certificate-assets');
 CREATE POLICY "Admin delete access certificate-assets" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'certificate-assets');
+
+CREATE POLICY "Admin upload access course-photos" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'course-photos');
+CREATE POLICY "Admin delete access course-photos" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'course-photos');

@@ -25,19 +25,22 @@ export default function DashboardPage() {
   const [students, setStudents] = useState<Student[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [galleryCount, setGalleryCount] = useState<number>(0);
+  const [coursesCount, setCoursesCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadDashboardData = async () => {
       try {
-        const [stds, certs, gallery] = await Promise.all([
+        const [stds, certs, gallery, crss] = await Promise.all([
           DataService.getStudents(),
           DataService.getCertificates(),
           DataService.getGalleryPhotos(),
+          DataService.getCourses(),
         ]);
         setStudents(stds);
         setCertificates(certs);
         setGalleryCount(gallery.length);
+        setCoursesCount(crss.length);
       } catch (err) {
         console.error('Dashboard data load error:', err);
       } finally {
@@ -161,7 +164,7 @@ export default function DashboardPage() {
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Technical Trades</p>
                 <h3 className="text-3xl font-black text-navy-900 mt-1 font-heading">
-                  12
+                  {loading ? '...' : coursesCount}
                 </h3>
               </div>
               <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -169,9 +172,9 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500">2 to 5 Months</span>
-              <Link href="/settings" className="text-gold-600 font-bold hover:underline flex items-center gap-1">
-                <span>Subjects</span>
+              <span className="text-slate-500">Active Curriculum</span>
+              <Link href="/courses" className="text-gold-600 font-bold hover:underline flex items-center gap-1">
+                <span>Manage</span>
                 <ArrowRight className="w-3 h-3" />
               </Link>
             </div>

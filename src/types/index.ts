@@ -14,6 +14,10 @@ export interface Course {
   course_name: string;
   duration: string;
   subjects: string[]; // 20 subjects
+  photo_url?: string;
+  display_order?: number;
+  is_active?: boolean;
+  created_at?: string;
 }
 
 export interface Certificate {
@@ -84,5 +88,16 @@ export interface InstituteSettings {
   whatsapp1: string;
   whatsapp2: string;
   timings: string;
+  hero_headline?: string;
+  hero_subtext?: string;
+  about_text?: string;
+  footer_text?: string;
+  floating_whatsapp?: string;
+  social_links?: {
+    facebook?: string;
+    instagram?: string;
+    youtube?: string;
+    tiktok?: string;
+  };
   faqs: { question: string; answer: string }[];
 }

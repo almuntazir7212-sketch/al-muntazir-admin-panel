@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Users,
   Award,
+  BookOpen,
   Image as ImageIcon,
   Sparkles,
   Settings,
@@ -26,11 +27,12 @@ export const AdminSidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const pathname = usePathname();
   const { user, logout } = useAuth();
 
-  // Exactly the 6 required tabs
+  // Exactly the 7 tabs (Dashboard, Students, Certificates, Courses, Gallery Photos, Success Stories, Content / Settings)
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Students', href: '/students', icon: Users },
     { name: 'Certificates', href: '/certificates', icon: Award },
+    { name: 'Courses', href: '/courses', icon: BookOpen },
     { name: 'Gallery Photos', href: '/gallery', icon: ImageIcon },
     { name: 'Success Stories', href: '/stories', icon: Sparkles },
     { name: 'Content / Settings', href: '/settings', icon: Settings },

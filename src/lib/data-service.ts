@@ -128,6 +128,7 @@ export const DataService = {
     const { data, error } = await supabase
       .from('courses')
       .select('*')
+      .order('display_order', { ascending: true })
       .order('course_name', { ascending: true });
 
     if (!error && data && data.length > 0) {
@@ -138,29 +139,75 @@ export const DataService = {
     if (!error && data && data.length === 0) {
       try {
         await supabase.from('courses').insert(
-          DEFAULT_COURSES.map((c) => ({
+          DEFAULT_COURSES.map((c, index) => ({
             course_name: c.course_name,
             duration: c.duration,
             subjects: c.subjects,
+            display_order: index + 1,
+            is_active: true,
+            photo_url: '',
           }))
         );
         const { data: seeded } = await supabase
           .from('courses')
           .select('*')
-          .order('course_name', { ascending: true });
+          .order('display_order', { ascending: true });
         if (seeded && seeded.length > 0) return seeded as Course[];
       } catch (seedErr) {
         console.warn('Could not auto-seed courses into Supabase:', seedErr);
       }
     }
 
-    return DEFAULT_COURSES;
+    return DEFAULT_COURSES.map((c, index) => ({
+      ...c,
+      display_order: index + 1,
+      is_active: true,
+      photo_url: '',
+    }));
+  },
+
+  async addCourse(course: Omit<Course, 'id' | 'created_at'>): Promise<Course> {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('courses')
+      .insert([course])
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data as Course;
   },
 
   async updateCourse(id: string, updates: Partial<Course>): Promise<boolean> {
     const supabase = createClient();
     const { error } = await supabase.from('courses').update(updates).eq('id', id);
     if (error) throw error;
+    return true;
+  },
+
+  async deleteCourse(id: string, photoUrl?: string): Promise<boolean> {
+    const supabase = createClient();
+    if (photoUrl && photoUrl.includes('/storage/v1/object/public/course-photos/')) {
+      const match = photoUrl.match(/\/storage\/v1\/object\/public\/course-photos\/(.+)$/);
+      if (match && match[1]) {
+        await supabase.storage
+          .from('course-photos')
+          .remove([decodeURIComponent(match[1])]);
+      }
+    }
+    const { error } = await supabase.from('courses').delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  },
+
+  async updateCourseOrder(courses: Course[]): Promise<boolean> {
+    const supabase = createClient();
+    for (let i = 0; i < courses.length; i++) {
+      await supabase
+        .from('courses')
+        .update({ display_order: i + 1 })
+        .eq('id', courses[i].id);
+    }
     return true;
   },
 
@@ -319,7 +366,16 @@ export const DataService = {
       .eq('key', 'institute_info')
       .maybeSingle();
 
-    if (!error && data?.value) return data.value as InstituteSettings;
+    if (!error && data?.value) {
+      return {
+        ...DEFAULT_INSTITUTE_SETTINGS,
+        ...data.value,
+        social_links: {
+          ...DEFAULT_INSTITUTE_SETTINGS.social_links,
+          ...(data.value.social_links || {}),
+        },
+      } as InstituteSettings;
+    }
     return DEFAULT_INSTITUTE_SETTINGS;
   },
 
@@ -334,7 +390,7 @@ export const DataService = {
 
   // ---------------- FILE UPLOAD HELPER ----------------
   async uploadFile(
-    bucket: 'gallery-photos' | 'story-photos' | 'certificate-assets',
+    bucket: 'gallery-photos' | 'story-photos' | 'certificate-assets' | 'course-photos',
     file: File,
     folder: string = 'General'
   ): Promise<string> {
