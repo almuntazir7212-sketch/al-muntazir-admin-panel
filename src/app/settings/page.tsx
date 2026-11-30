@@ -1122,7 +1122,11 @@ export default function SettingsPage() {
                     <div className="flex items-center gap-3">
                       <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white p-1 flex items-center justify-center overflow-hidden shadow-inner">
                         <img
-                          src={signatories.logo_url || '/assets/logo.png'}
+                          src={
+                            signatories.logo_url && !signatories.logo_url.includes('1796028779033-hfcwnk6')
+                              ? signatories.logo_url
+                              : '/assets/logo.png'
+                          }
                           alt="Institute Logo"
                           className="max-h-full max-w-full object-contain"
                           onError={(e) => {

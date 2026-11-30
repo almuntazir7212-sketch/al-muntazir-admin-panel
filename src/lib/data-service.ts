@@ -13,6 +13,7 @@ import {
   DEFAULT_INSTITUTE_SETTINGS,
 } from './constants';
 import { createClient } from './supabase/client';
+import { toYmd } from './certificate-generator';
 
 export const DataService = {
   // ---------------- STUDENTS ----------------
@@ -137,13 +138,70 @@ export const DataService = {
 
   async createCertificate(certData: Omit<Certificate, 'id' | 'created_at'>): Promise<Certificate> {
     const supabase = createClient();
+
+    // Explicitly destructure only valid columns for public.certificates table
+    // (logo_url is NOT a column in public.certificates)
+    const {
+      certificate_id,
+      student_id,
+      student_name,
+      father_name,
+      cnic,
+      course_name,
+      duration,
+      held_from,
+      held_to,
+      issue_date,
+      marks,
+      grade,
+      status,
+      left_signatory_name,
+      left_signatory_title,
+      left_signature_url,
+      right_signatory_name,
+      right_signatory_title,
+      right_signature_url,
+      stamp_url,
+      subjects,
+    } = certData;
+
+    // Ensure issue_date is ISO YYYY-MM-DD for PostgreSQL DATE column
+    const formattedIssueDate = toYmd(issue_date) || new Date().toISOString().split('T')[0];
+
+    const insertPayload = {
+      certificate_id,
+      student_id: student_id || null,
+      student_name,
+      father_name,
+      cnic,
+      course_name,
+      duration,
+      held_from,
+      held_to,
+      issue_date: formattedIssueDate,
+      marks: marks || '89',
+      grade: grade || 'A',
+      status: status || 'active',
+      left_signatory_name,
+      left_signatory_title,
+      left_signature_url,
+      right_signatory_name,
+      right_signatory_title,
+      right_signature_url,
+      stamp_url,
+      subjects: subjects || [],
+    };
+
     const { data, error } = await supabase
       .from('certificates')
-      .insert([certData])
+      .insert([insertPayload])
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      console.error('Supabase createCertificate error:', error);
+      throw new Error(error.message || 'Failed to create certificate in database');
+    }
     return data as Certificate;
   },
 
@@ -154,10 +212,23 @@ export const DataService = {
     return true;
   },
 
-  async deleteCertificate(id: string): Promise<boolean> {
+  async deleteCertificate(idOrCertId: string): Promise<boolean> {
     const supabase = createClient();
-    const { error } = await supabase.from('certificates').delete().eq('id', id);
-    if (error) throw error;
+    const cleanId = (idOrCertId || '').trim();
+    if (!cleanId) return false;
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
+    let query = supabase.from('certificates').delete();
+    if (isUuid) {
+      query = query.or(`id.eq.${cleanId},certificate_id.eq.${cleanId}`);
+    } else {
+      query = query.eq('certificate_id', cleanId);
+    }
+    const { data, error } = await query.select();
+    if (error) {
+      console.error('Supabase deleteCertificate error:', error);
+      throw new Error(error.message || 'Failed to delete certificate');
+    }
     return true;
   },
 
@@ -385,11 +456,17 @@ export const DataService = {
       .maybeSingle();
 
     if (!error && data?.value) {
+      const val = data.value;
+      const logoUrl =
+        !val.logo_url || val.logo_url.includes('1796028779033-hfcwnk6')
+          ? DEFAULT_SIGNATORIES.logo_url
+          : val.logo_url;
+
       return {
         ...DEFAULT_SIGNATORIES,
-        ...data.value,
-        stamp_url: data.value.stamp_url || DEFAULT_SIGNATORIES.stamp_url,
-        logo_url: data.value.logo_url || DEFAULT_SIGNATORIES.logo_url,
+        ...val,
+        stamp_url: val.stamp_url || DEFAULT_SIGNATORIES.stamp_url,
+        logo_url: logoUrl,
       } as SignatoriesSettings;
     }
     return DEFAULT_SIGNATORIES;

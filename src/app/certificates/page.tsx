@@ -209,6 +209,7 @@ function CertificatesContent() {
       const sigs = await DataService.getSignatoriesSettings();
 
       // 3. Save only certificate DETAILS in database (Part 9.1 rule: no image file stored)
+      const dbIssueDate = toYmd(formIssueDate) || new Date().toISOString().split('T')[0];
       const newCert = await DataService.createCertificate({
         certificate_id: certId,
         student_id: selectedStudentId || undefined,
@@ -219,7 +220,7 @@ function CertificatesContent() {
         duration: formDuration,
         held_from: formatDateToEnglish(formHeldFrom),
         held_to: formatDateToEnglish(formHeldTo),
-        issue_date: formatDateToEnglish(formIssueDate),
+        issue_date: dbIssueDate,
         marks: formMarks,
         grade: formGrade,
         status: 'active',
@@ -230,7 +231,6 @@ function CertificatesContent() {
         right_signatory_title: sigs.right_signatory_title,
         right_signature_url: sigs.right_signature_url,
         stamp_url: sigs.stamp_url,
-        logo_url: sigs.logo_url,
         subjects: formSubjects,
       });
 
@@ -238,10 +238,21 @@ function CertificatesContent() {
       showToast(`Certificate ${certId} issued successfully!`);
       await loadData();
 
-      // Open on-demand view modal immediately
-      setViewingCertificate(newCert);
+      // Open on-demand view modal immediately with transparent crest logo
+      setViewingCertificate({
+        ...newCert,
+        logo_url: sigs.logo_url || '/assets/logo.png',
+      });
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Failed to generate certificate.');
+      console.error('Failed to generate certificate:', err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err
+          ? String((err as any).message)
+          : 'Failed to generate certificate.';
+      setFormError(msg);
+      showToast(msg, 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -269,8 +280,9 @@ function CertificatesContent() {
       showToast(`Certificate record ${deleteConfirmCert.certificate_id} deleted.`);
       setDeleteConfirmCert(null);
       await loadData();
-    } catch {
-      showToast('Failed to delete certificate record.', 'error');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete certificate record.';
+      showToast(msg, 'error');
     }
   };
 
