@@ -22,7 +22,7 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
 import { Student, Course } from '@/types';
 import { DEFAULT_COURSES } from '@/lib/constants';
-import { formatCnic } from '@/lib/certificate-generator';
+import { formatCnic, isValidCnic, getCnicDigits } from '@/lib/certificate-generator';
 
 function StudentsContent() {
   const searchParams = useSearchParams();
@@ -120,8 +120,27 @@ function StudentsContent() {
       return;
     }
 
+    if (!isValidCnic(formCnic)) {
+      setFormError('CNIC must contain exactly 13 digits (format: 32303-6101241-5).');
+      return;
+    }
+
     setIsSubmitting(true);
     setFormError(null);
+
+    const formDigits = getCnicDigits(formCnic);
+
+    // Duplicate CNIC check (digits-only comparison)
+    const duplicate = students.find(
+      (s) =>
+        (editingStudent ? s.id !== editingStudent.id : true) &&
+        getCnicDigits(s.cnic) === formDigits
+    );
+    if (duplicate) {
+      setFormError(`A student with CNIC ${formatCnic(formCnic)} already exists (${duplicate.student_name}).`);
+      setIsSubmitting(false);
+      return;
+    }
 
     try {
       if (editingStudent) {
@@ -169,11 +188,14 @@ function StudentsContent() {
   // Filtered Students
   const filteredStudents = useMemo(() => {
     return students.filter((s) => {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.toLowerCase().trim();
+      const qDigits = getCnicDigits(q);
+      const studentCnicDigits = getCnicDigits(s.cnic);
       const matchesSearch =
         s.student_name.toLowerCase().includes(q) ||
         s.father_name.toLowerCase().includes(q) ||
         s.cnic.toLowerCase().includes(q) ||
+        (qDigits.length > 0 && studentCnicDigits.includes(qDigits)) ||
         s.phone.toLowerCase().includes(q) ||
         s.course_name.toLowerCase().includes(q);
 
@@ -431,9 +453,11 @@ function StudentsContent() {
                       required
                       value={formCnic}
                       onChange={(e) => setFormCnic(formatCnic(e.target.value))}
-                      placeholder="e.g. 32303-610-1241-5"
+                      placeholder="e.g. 32303-6101241-5"
+                      maxLength={15}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-navy-900"
                     />
+                    <p className="text-[11px] text-slate-400 mt-1">13 digits standard Pakistani format (5-7-1)</p>
                   </div>
 
                   <div>
@@ -516,7 +540,7 @@ function StudentsContent() {
               </h3>
               <p className="text-xs text-slate-500 text-center mt-2 leading-relaxed">
                 Are you sure you want to permanently delete student{' '}
-                <strong className="text-slate-800">{deleteConfirmStudent.student_name}</strong> (CNIC: {deleteConfirmStudent.cnic})?
+                <strong className="text-slate-800">{deleteConfirmStudent.student_name}</strong> (CNIC: {formatCnic(deleteConfirmStudent.cnic)})?
                 This action cannot be undone.
               </p>
 

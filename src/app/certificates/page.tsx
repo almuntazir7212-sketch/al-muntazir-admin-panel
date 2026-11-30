@@ -26,7 +26,7 @@ import { DataService } from '@/lib/data-service';
 import { Certificate, Student, Course, SignatoriesSettings } from '@/types';
 import { DEFAULT_COURSES, DEFAULT_SIGNATORIES } from '@/lib/constants';
 import { CertificateModal } from '@/components/certificate/CertificateModal';
-import { formatCnic, formatDateToEnglish, toYmd } from '@/lib/certificate-generator';
+import { formatCnic, formatDateToEnglish, toYmd, isValidCnic, getCnicDigits } from '@/lib/certificate-generator';
 
 function CertificatesContent() {
   const searchParams = useSearchParams();
@@ -198,6 +198,11 @@ function CertificatesContent() {
       return;
     }
 
+    if (!isValidCnic(formCnic)) {
+      setFormError('CNIC must contain exactly 13 digits (format: 32303-6101241-5).');
+      return;
+    }
+
     setIsSubmitting(true);
     setFormError(null);
 
@@ -289,11 +294,14 @@ function CertificatesContent() {
   // Filtered Certificates
   const filteredCertificates = useMemo(() => {
     return certificates.filter((c) => {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.toLowerCase().trim();
+      const qDigits = getCnicDigits(q);
+      const certCnicDigits = getCnicDigits(c.cnic);
       const matchesSearch =
         c.certificate_id.toLowerCase().includes(q) ||
         c.student_name.toLowerCase().includes(q) ||
         c.cnic.toLowerCase().includes(q) ||
+        (qDigits.length > 0 && certCnicDigits.includes(qDigits)) ||
         c.course_name.toLowerCase().includes(q) ||
         c.father_name.toLowerCase().includes(q);
 
@@ -566,7 +574,7 @@ function CertificatesContent() {
                     <option value="">-- Choose a registered student or enter details manually --</option>
                     {students.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.student_name} (S/o {s.father_name}) • {s.course_name} • {s.cnic}
+                        {s.student_name} (S/o {s.father_name}) • {s.course_name} • {formatCnic(s.cnic)}
                       </option>
                     ))}
                   </select>
@@ -611,7 +619,8 @@ function CertificatesContent() {
                       required
                       value={formCnic}
                       onChange={(e) => setFormCnic(formatCnic(e.target.value))}
-                      placeholder="e.g. 32303-610-1241-5"
+                      placeholder="e.g. 32303-6101241-5"
+                      maxLength={15}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-navy-900 font-semibold"
                     />
                   </div>

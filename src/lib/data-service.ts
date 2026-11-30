@@ -13,7 +13,7 @@ import {
   DEFAULT_INSTITUTE_SETTINGS,
 } from './constants';
 import { createClient } from './supabase/client';
-import { toYmd } from './certificate-generator';
+import { toYmd, formatCnic } from './certificate-generator';
 
 export const DataService = {
   // ---------------- STUDENTS ----------------
@@ -28,14 +28,34 @@ export const DataService = {
       console.error('Error fetching students from Supabase:', error.message);
       return [];
     }
-    return (data as Student[]) || [];
+
+    const students = ((data as Student[]) || []).map((s) => ({
+      ...s,
+      cnic: formatCnic(s.cnic),
+    }));
+
+    // Auto-normalize any stored non-5-7-1 CNIC records in Supabase
+    if (data && data.length > 0) {
+      for (const s of data as Student[]) {
+        const normalized = formatCnic(s.cnic);
+        if (s.cnic && s.cnic !== normalized) {
+          supabase.from('students').update({ cnic: normalized }).eq('id', s.id).then();
+        }
+      }
+    }
+
+    return students;
   },
 
   async addStudent(student: Omit<Student, 'id' | 'created_at'>): Promise<Student> {
     const supabase = createClient();
+    const payload = {
+      ...student,
+      cnic: formatCnic(student.cnic),
+    };
     const { data, error } = await supabase
       .from('students')
-      .insert([student])
+      .insert([payload])
       .select()
       .single();
 
@@ -45,7 +65,11 @@ export const DataService = {
 
   async updateStudent(id: string, updates: Partial<Student>): Promise<boolean> {
     const supabase = createClient();
-    const { error } = await supabase.from('students').update(updates).eq('id', id);
+    const payload = { ...updates };
+    if (payload.cnic) {
+      payload.cnic = formatCnic(payload.cnic);
+    }
+    const { error } = await supabase.from('students').update(payload).eq('id', id);
     if (error) throw error;
     return true;
   },
@@ -69,7 +93,23 @@ export const DataService = {
       console.error('Error fetching certificates from Supabase:', error.message);
       return [];
     }
-    return (data as Certificate[]) || [];
+
+    const certs = ((data as Certificate[]) || []).map((c) => ({
+      ...c,
+      cnic: formatCnic(c.cnic),
+    }));
+
+    // Auto-normalize any stored non-5-7-1 CNIC records in Supabase
+    if (data && data.length > 0) {
+      for (const c of data as Certificate[]) {
+        const normalized = formatCnic(c.cnic);
+        if (c.cnic && c.cnic !== normalized) {
+          supabase.from('certificates').update({ cnic: normalized }).eq('id', c.id).then();
+        }
+      }
+    }
+
+    return certs;
   },
 
   async getCertificateById(idOrCertNumber: string): Promise<Certificate | null> {
@@ -81,7 +121,15 @@ export const DataService = {
       .maybeSingle();
 
     if (error || !data) return null;
-    return data as Certificate;
+    const cert = {
+      ...(data as Certificate),
+      cnic: formatCnic((data as Certificate).cnic),
+    };
+    const normalized = formatCnic((data as Certificate).cnic);
+    if (data.cnic && data.cnic !== normalized) {
+      supabase.from('certificates').update({ cnic: normalized }).eq('id', data.id).then();
+    }
+    return cert;
   },
 
   async generateCertificateId(): Promise<string> {
@@ -173,7 +221,7 @@ export const DataService = {
       student_id: student_id || null,
       student_name,
       father_name,
-      cnic,
+      cnic: formatCnic(cnic),
       course_name,
       duration,
       held_from,

@@ -20,6 +20,7 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
 import { Student, Certificate } from '@/types';
 import { INSTITUTE_DETAILS } from '@/lib/constants';
+import { formatCnic } from '@/lib/certificate-generator';
 
 export default function DashboardPage() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -318,7 +319,7 @@ export default function DashboardPage() {
                         {std.student_name}
                       </p>
                       <p className="text-xs text-slate-500 truncate">
-                        S/o {std.father_name} • CNIC: {std.cnic}
+                        S/o {std.father_name} • CNIC: {formatCnic(std.cnic)}
                       </p>
                       <p className="text-[11px] text-navy-700 font-medium mt-0.5">
                         {std.course_name} ({std.duration})

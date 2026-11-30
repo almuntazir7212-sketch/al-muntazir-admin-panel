@@ -7,15 +7,30 @@ const MONTH_NAMES = [
 ];
 
 /**
- * Formats a raw CNIC string into the standard dashed format (e.g. 32303-610-1241-5).
+ * Formats a raw CNIC string into the standard Pakistani 5-7-1 dashed format (e.g. 32303-6101241-5).
+ * Strips any non-digits, caps at 13 digits, and applies 5-7-1 grouping.
  */
 export function formatCnic(val: string): string {
   if (!val) return '';
   const digits = val.replace(/\D/g, '').slice(0, 13);
   if (digits.length <= 5) return digits;
-  if (digits.length <= 8) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-  if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5, 8)}-${digits.slice(8)}`;
-  return `${digits.slice(0, 5)}-${digits.slice(5, 8)}-${digits.slice(8, 12)}-${digits.slice(12, 13)}`;
+  if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  return `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12, 13)}`;
+}
+
+/**
+ * Extracts digits-only from a CNIC string (stripping dashes, spaces, etc.).
+ */
+export function getCnicDigits(val: string): string {
+  if (!val) return '';
+  return val.replace(/\D/g, '').slice(0, 13);
+}
+
+/**
+ * Validates whether a CNIC string contains exactly 13 digits.
+ */
+export function isValidCnic(val: string): boolean {
+  return getCnicDigits(val).length === 13;
 }
 
 /**
