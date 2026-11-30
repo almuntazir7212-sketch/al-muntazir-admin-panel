@@ -31,6 +31,7 @@ export const DEFAULT_INSTITUTE_SETTINGS: InstituteSettings = {
   licence_no: "H.213918-6",
   trademark_no: "909294",
   address: "Pull 88 Road, Near Benazir Income Support Office, Building Old Nadra Office, Kot Addu",
+  map_url: "https://www.google.com/maps/place/Al-Muntazir+Technical+Training+Centre/@30.4540473,70.9738084,17z/data=!3m1!4b1!4m6!3m5!1s0x6062445b24c2351f:0xb26bc59a4a8dd476!8m2!3d30.4540473!4d70.9738084!16s%2Fg%2F11yz6g751b",
   landline: "+92 66 2240999",
   whatsapp1: "+92 314 4037212",
   whatsapp2: "+92 333 4060028",

@@ -26,6 +26,8 @@ import {
   Building,
   Globe,
   MessageCircle,
+  ExternalLink,
+  MapPin,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
@@ -404,6 +406,37 @@ export default function SettingsPage() {
                   onChange={(e) => setInstitute({ ...institute, address: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:ring-2 focus:ring-gold-400 focus:outline-none"
                 />
+              </div>
+
+              {/* Google Maps Place Link */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-gold-600" />
+                    <span>Google Maps Place Link</span>
+                  </label>
+                  {institute.map_url && (
+                    <a
+                      href={institute.map_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-semibold text-gold-600 hover:text-gold-700 underline inline-flex items-center gap-1"
+                    >
+                      <span>Preview Location on Google Maps</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+                <input
+                  type="url"
+                  value={institute.map_url || ''}
+                  onChange={(e) => setInstitute({ ...institute, map_url: e.target.value })}
+                  placeholder="https://www.google.com/maps/place/..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:ring-2 focus:ring-gold-400 focus:outline-none"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Editable Google Maps business profile URL for Kot Addu campus. Used by the public website Contact page map.
+                </p>
               </div>
 
               {/* Working Timings */}
@@ -1053,11 +1086,14 @@ export default function SettingsPage() {
                       Official Stamp Asset (Circular Blue Seal)
                     </label>
                     <div className="flex items-center gap-3">
-                      <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white p-1 flex items-center justify-center">
+                      <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white p-1 flex items-center justify-center overflow-hidden shadow-inner">
                         <img
-                          src={signatories.stamp_url}
-                          alt="Stamp"
+                          src={signatories.stamp_url || '/assets/stamp.png'}
+                          alt="Official Stamp"
                           className="max-h-full max-w-full object-contain"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = '/assets/stamp.png';
+                          }}
                         />
                       </div>
                       <div>
@@ -1081,14 +1117,17 @@ export default function SettingsPage() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Institute Logo Asset
+                      Institute Logo Asset (Transparent Crest)
                     </label>
                     <div className="flex items-center gap-3">
-                      <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white p-1 flex items-center justify-center">
+                      <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white p-1 flex items-center justify-center overflow-hidden shadow-inner">
                         <img
-                          src={signatories.logo_url}
-                          alt="Logo"
+                          src={signatories.logo_url || '/assets/logo.png'}
+                          alt="Institute Logo"
                           className="max-h-full max-w-full object-contain"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = '/assets/logo.png';
+                          }}
                         />
                       </div>
                       <div>

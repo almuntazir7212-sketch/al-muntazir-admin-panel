@@ -1,6 +1,101 @@
 import QRCode from 'qrcode';
 import { Certificate } from '@/types';
 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+/**
+ * Formats a raw CNIC string into the standard dashed format (e.g. 32303-610-1241-5).
+ */
+export function formatCnic(val: string): string {
+  if (!val) return '';
+  const digits = val.replace(/\D/g, '').slice(0, 13);
+  if (digits.length <= 5) return digits;
+  if (digits.length <= 8) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  if (digits.length <= 12) return `${digits.slice(0, 5)}-${digits.slice(5, 8)}-${digits.slice(8)}`;
+  return `${digits.slice(0, 5)}-${digits.slice(5, 8)}-${digits.slice(8, 12)}-${digits.slice(12, 13)}`;
+}
+
+/**
+ * Formats any date string (YYYY-MM-DD or DD-MM-YYYY) into English month format (e.g. 19 April 2026).
+ */
+export function formatDateToEnglish(dateStr: string): string {
+  if (!dateStr) return '';
+  const trimmed = dateStr.trim();
+  for (const m of MONTH_NAMES) {
+    if (trimmed.toLowerCase().includes(m.toLowerCase())) {
+      return trimmed;
+    }
+  }
+
+  // YYYY-MM-DD
+  const ymdMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (ymdMatch) {
+    const year = ymdMatch[1];
+    const month = parseInt(ymdMatch[2], 10);
+    const day = parseInt(ymdMatch[3], 10);
+    if (month >= 1 && month <= 12) {
+      return `${day} ${MONTH_NAMES[month - 1]} ${year}`;
+    }
+  }
+
+  // DD-MM-YYYY
+  const dmyMatch = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmyMatch) {
+    const day = parseInt(dmyMatch[1], 10);
+    const month = parseInt(dmyMatch[2], 10);
+    const year = dmyMatch[3];
+    if (month >= 1 && month <= 12) {
+      return `${day} ${MONTH_NAMES[month - 1]} ${year}`;
+    }
+  }
+
+  const d = new Date(trimmed);
+  if (!isNaN(d.getTime())) {
+    const day = d.getDate();
+    const month = MONTH_NAMES[d.getMonth()];
+    const year = d.getFullYear();
+    return `${day} ${month} ${year}`;
+  }
+
+  return trimmed;
+}
+
+/**
+ * Converts formatted English date (or DD-MM-YYYY) to YYYY-MM-DD for HTML5 calendar date picker inputs.
+ */
+export function toYmd(dateStr: string): string {
+  if (!dateStr) return '';
+  const trimmed = dateStr.trim();
+  const ymd = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (ymd) return ymd[0];
+
+  // DD-MM-YYYY
+  const dmy = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmy) {
+    const day = dmy[1].padStart(2, '0');
+    const month = dmy[2].padStart(2, '0');
+    const year = dmy[3];
+    return `${year}-${month}-${day}`;
+  }
+
+  // "19 April 2026"
+  for (let i = 0; i < MONTH_NAMES.length; i++) {
+    const m = MONTH_NAMES[i];
+    if (trimmed.toLowerCase().includes(m.toLowerCase())) {
+      const parts = trimmed.split(/\s+/);
+      const day = parts.find((p) => /^\d{1,2}$/.test(p));
+      const year = parts.find((p) => /^\d{4}$/.test(p));
+      if (day && year) {
+        return `${year}-${String(i + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+      }
+    }
+  }
+  return '';
+}
+
 // Load image helper
 const loadImage = (src: string): Promise<HTMLImageElement> => {
   return new Promise((resolve, reject) => {
@@ -92,12 +187,13 @@ export async function generateFlatCertificateImage(
     ctx.restore();
   }
 
-  // 3. Central Watermark (Institute Logo, 330x330 pt, ~9% subtle opacity)
+  // 3. Central Watermark (Institute Logo, 320x320 pt, subtle opacity)
+  const logoSource = cert.logo_url || '/assets/logo.png';
   try {
-    const logoImg = await loadImage('/assets/logo.png');
+    const logoImg = await loadImage(logoSource);
     ctx.save();
-    ctx.globalAlpha = 0.09;
-    const wmSize = s(330);
+    ctx.globalAlpha = 0.08;
+    const wmSize = s(320);
     const wmX = (canvas.width - wmSize) / 2;
     const wmY = (canvas.height - wmSize) / 2 + s(10);
     ctx.drawImage(logoImg, wmX, wmY, wmSize, wmSize);
@@ -108,7 +204,7 @@ export async function generateFlatCertificateImage(
 
   // 4. Logo Top-Left (76x76 pt)
   try {
-    const logoImg = await loadImage('/assets/logo.png');
+    const logoImg = await loadImage(logoSource);
     const logoSize = s(76);
     const logoX = s(46);
     const logoY = s(44);
@@ -149,24 +245,34 @@ export async function generateFlatCertificateImage(
     console.warn('Could not generate QR code:', e);
   }
 
-  // 6. Header Texts (Strictly Centered across page width!)
+  // 6. Header Texts (Strictly Centered across page width, auto-fit between logo & QR)
   const centerX = canvas.width / 2;
+  const maxHeaderWidth = s(570); // Symmetric boundary between logo and QR code
 
-  // Institute Name: Times-Bold 25 pt, Navy #0B2C4D
   ctx.save();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#0B2C4D';
-  ctx.font = `bold ${s(24)}px "Times New Roman", Times, serif`;
-  ctx.fillText('AL-MUNTAZIR TECHNICAL TRAINING & TRADE CENTER', centerX, s(70));
 
-  // Address: Times-Roman 13 pt, Grey #555555
+  // Institute Name: Auto-fit starting at 22 pt down to 14 pt so it never collides or overflows
+  const headingText = 'AL-MUNTAZIR TECHNICAL TRAINING & TRADE CENTER';
+  let headingPt = 22;
+  ctx.font = `bold ${s(headingPt)}px "Times New Roman", Times, serif`;
+  while (ctx.measureText(headingText).width > maxHeaderWidth && headingPt > 13) {
+    headingPt -= 0.5;
+    ctx.font = `bold ${s(headingPt)}px "Times New Roman", Times, serif`;
+  }
+  ctx.fillText(headingText, centerX, s(70));
+
+  // Address: Times-Roman 12.5 pt auto-fit, Grey #555555
+  const addressText = 'Pull 88 Road, Near Benazir Income Support Office, Building Old Nadra Office, Kot Addu';
+  let addressPt = 12.5;
   ctx.fillStyle = '#555555';
-  ctx.font = `${s(12.5)}px "Times New Roman", Times, serif`;
-  ctx.fillText(
-    'Pull 88 Road, Near Benazir Income Support Office, Building Old Nadra Office, Kot Addu',
-    centerX,
-    s(91)
-  );
+  ctx.font = `${s(addressPt)}px "Times New Roman", Times, serif`;
+  while (ctx.measureText(addressText).width > maxHeaderWidth && addressPt > 9) {
+    addressPt -= 0.5;
+    ctx.font = `${s(addressPt)}px "Times New Roman", Times, serif`;
+  }
+  ctx.fillText(addressText, centerX, s(91));
   ctx.restore();
 
   // Thin dividing line under header
@@ -191,11 +297,11 @@ export async function generateFlatCertificateImage(
   ctx.fillStyle = '#1A1A1A';
   ctx.fillText(`Mr. ${cert.student_name}   S/o ${cert.father_name}`, centerX, s(152));
 
-  // "having N.I.C. No: [CNIC]" - Times-Italic 14 pt, #1A1A1A (No File No.)
+  // "having N.I.C. No: [CNIC]" - Times-Italic 14 pt, #1A1A1A (Always formatted with dashes)
   ctx.font = `italic ${s(13.5)}px "Times New Roman", Times, serif`;
-  ctx.fillText(`having N.I.C. No: ${cert.cnic}`, centerX, s(174));
+  ctx.fillText(`having N.I.C. No: ${formatCnic(cert.cnic)}`, centerX, s(174));
 
-  // Course Name: "[Course Name] Training Program" - Times-BoldItalic 32 pt, Navy #0B2C4D
+  // Course Name: "[Course Name] Training Program" - Times-BoldItalic 30 pt, Navy #0B2C4D
   const courseFullName = cert.course_name.endsWith('Training Program')
     ? cert.course_name
     : `${cert.course_name} Training Program`;
@@ -203,11 +309,13 @@ export async function generateFlatCertificateImage(
   ctx.fillStyle = '#0B2C4D';
   ctx.fillText(courseFullName, centerX, s(214));
 
-  // "Held from [Date] to [Date]" - Times-Italic 14 pt, #1A1A1A
+  // "Held from [Date] to [Date]" - Times-Italic 14 pt, #1A1A1A (English month name)
   ctx.font = `italic ${s(13.5)}px "Times New Roman", Times, serif`;
   ctx.fillStyle = '#1A1A1A';
-  const heldString = cert.held_from && cert.held_to
-    ? `Held from ${cert.held_from} to ${cert.held_to}`
+  const heldFromEng = formatDateToEnglish(cert.held_from);
+  const heldToEng = formatDateToEnglish(cert.held_to);
+  const heldString = heldFromEng && heldToEng
+    ? `Held from ${heldFromEng} to ${heldToEng}`
     : `Duration: ${cert.duration}`;
   ctx.fillText(heldString, centerX, s(242));
 

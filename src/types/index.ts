@@ -42,6 +42,7 @@ export interface Certificate {
   right_signatory_title: string;
   right_signature_url: string;
   stamp_url: string;
+  logo_url?: string;
   subjects: string[]; // 20 subjects snapshot
   created_at: string;
 }
@@ -84,6 +85,7 @@ export interface InstituteSettings {
   licence_no: string;
   trademark_no: string;
   address: string;
+  map_url?: string;
   landline: string;
   whatsapp1: string;
   whatsapp2: string;

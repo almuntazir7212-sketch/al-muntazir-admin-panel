@@ -86,13 +86,52 @@ export const DataService = {
   async generateCertificateId(): Promise<string> {
     const year = new Date().getFullYear();
     const supabase = createClient();
-    const { data, error } = await supabase
+
+    // 1. Fetch persistent counter from settings table
+    let persistentCounter = 0;
+    const { data: counterData } = await supabase
+      .from('settings')
+      .select('value')
+      .eq('key', 'certificate_counter')
+      .maybeSingle();
+
+    if (counterData?.value && typeof counterData.value.last_number === 'number') {
+      if (counterData.value.year === year) {
+        persistentCounter = counterData.value.last_number;
+      }
+    }
+
+    // 2. Also check certificates table to stay strictly ahead of all existing records
+    const { data: certs } = await supabase
       .from('certificates')
       .select('certificate_id')
       .ilike('certificate_id', `AMT-${year}-%`);
 
-    const count = data && !error ? data.length : 0;
-    const nextNumber = count + 1;
+    let highestInDb = 0;
+    if (certs && certs.length > 0) {
+      for (const c of certs) {
+        const match = c.certificate_id.match(/AMT-\d{4}-(\d+)/i);
+        if (match && match[1]) {
+          const num = parseInt(match[1], 10);
+          if (!isNaN(num) && num > highestInDb) {
+            highestInDb = num;
+          }
+        }
+      }
+    }
+
+    // 3. Increment counter strictly (never decrements or reuses)
+    const nextNumber = Math.max(persistentCounter, highestInDb) + 1;
+
+    // 4. Persist updated counter to settings table
+    await supabase
+      .from('settings')
+      .upsert({
+        key: 'certificate_counter',
+        value: { last_number: nextNumber, year },
+        updated_at: new Date().toISOString(),
+      });
+
     return `AMT-${year}-${String(nextNumber).padStart(4, '0')}`;
   },
 
@@ -345,7 +384,14 @@ export const DataService = {
       .eq('key', 'signatories')
       .maybeSingle();
 
-    if (!error && data?.value) return data.value as SignatoriesSettings;
+    if (!error && data?.value) {
+      return {
+        ...DEFAULT_SIGNATORIES,
+        ...data.value,
+        stamp_url: data.value.stamp_url || DEFAULT_SIGNATORIES.stamp_url,
+        logo_url: data.value.logo_url || DEFAULT_SIGNATORIES.logo_url,
+      } as SignatoriesSettings;
+    }
     return DEFAULT_SIGNATORIES;
   },
 
@@ -370,6 +416,7 @@ export const DataService = {
       return {
         ...DEFAULT_INSTITUTE_SETTINGS,
         ...data.value,
+        map_url: data.value.map_url || DEFAULT_INSTITUTE_SETTINGS.map_url,
         social_links: {
           ...DEFAULT_INSTITUTE_SETTINGS.social_links,
           ...(data.value.social_links || {}),

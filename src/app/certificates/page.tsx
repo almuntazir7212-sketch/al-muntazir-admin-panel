@@ -26,6 +26,7 @@ import { DataService } from '@/lib/data-service';
 import { Certificate, Student, Course, SignatoriesSettings } from '@/types';
 import { DEFAULT_COURSES, DEFAULT_SIGNATORIES } from '@/lib/constants';
 import { CertificateModal } from '@/components/certificate/CertificateModal';
+import { formatCnic, formatDateToEnglish, toYmd } from '@/lib/certificate-generator';
 
 function CertificatesContent() {
   const searchParams = useSearchParams();
@@ -137,10 +138,11 @@ function CertificatesContent() {
       setFormSubjects([...firstCourse.subjects]);
     }
 
-    const currentYear = new Date().getFullYear();
-    setFormHeldFrom(`05-01-${currentYear}`);
-    setFormHeldTo(`25-12-${currentYear}`);
-    setFormIssueDate(new Date().toISOString().split('T')[0]);
+    const today = new Date();
+    const currentYear = today.getFullYear();
+    setFormHeldFrom(`5 January ${currentYear}`);
+    setFormHeldTo(`25 December ${currentYear}`);
+    setFormIssueDate(formatDateToEnglish(today.toISOString().split('T')[0]));
     setFormMarks('89');
     setFormGrade('A');
     setIsGenerateModalOpen(true);
@@ -212,12 +214,12 @@ function CertificatesContent() {
         student_id: selectedStudentId || undefined,
         student_name: formStudentName.trim(),
         father_name: formFatherName.trim(),
-        cnic: formCnic.trim(),
+        cnic: formatCnic(formCnic.trim()),
         course_name: formCourseName,
         duration: formDuration,
-        held_from: formHeldFrom,
-        held_to: formHeldTo,
-        issue_date: formIssueDate,
+        held_from: formatDateToEnglish(formHeldFrom),
+        held_to: formatDateToEnglish(formHeldTo),
+        issue_date: formatDateToEnglish(formIssueDate),
         marks: formMarks,
         grade: formGrade,
         status: 'active',
@@ -228,6 +230,7 @@ function CertificatesContent() {
         right_signatory_title: sigs.right_signatory_title,
         right_signature_url: sigs.right_signature_url,
         stamp_url: sigs.stamp_url,
+        logo_url: sigs.logo_url,
         subjects: formSubjects,
       });
 
@@ -430,7 +433,7 @@ function CertificatesContent() {
                       <td className="py-4 px-4">
                         <div className="font-bold text-slate-900">{cert.student_name}</div>
                         <div className="text-xs text-slate-500 font-mono">
-                          CNIC: {cert.cnic}
+                          CNIC: {formatCnic(cert.cnic)}
                         </div>
                       </td>
 
@@ -439,12 +442,12 @@ function CertificatesContent() {
                           {cert.course_name}
                         </span>
                         <div className="text-[11px] text-slate-400 mt-0.5">
-                          {cert.held_from} to {cert.held_to}
+                          {formatDateToEnglish(cert.held_from)} to {formatDateToEnglish(cert.held_to)}
                         </div>
                       </td>
 
                       <td className="py-4 px-4 text-xs font-medium text-slate-600">
-                        {cert.issue_date}
+                        {formatDateToEnglish(cert.issue_date)}
                       </td>
 
                       <td className="py-4 px-4">
@@ -595,8 +598,8 @@ function CertificatesContent() {
                       type="text"
                       required
                       value={formCnic}
-                      onChange={(e) => setFormCnic(e.target.value)}
-                      placeholder="e.g. 36302-2480530-9"
+                      onChange={(e) => setFormCnic(formatCnic(e.target.value))}
+                      placeholder="e.g. 32303-610-1241-5"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-navy-900 font-semibold"
                     />
                   </div>
@@ -622,40 +625,68 @@ function CertificatesContent() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Held From
-                    </label>
-                    <input
-                      type="text"
-                      value={formHeldFrom}
-                      onChange={(e) => setFormHeldFrom(e.target.value)}
-                      placeholder="e.g. 05-01-2010"
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-navy-900"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Held To
-                    </label>
-                    <input
-                      type="text"
-                      value={formHeldTo}
-                      onChange={(e) => setFormHeldTo(e.target.value)}
-                      placeholder="e.g. 25-12-2010"
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-navy-900"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Issue Date
+                    <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                      <span>Held From *</span>
+                      {formHeldFrom && (
+                        <span className="text-[10px] font-semibold text-gold-700 bg-gold-50 px-1.5 py-0.5 rounded border border-gold-200">
+                          {formatDateToEnglish(formHeldFrom)}
+                        </span>
+                      )}
                     </label>
                     <input
                       type="date"
-                      value={formIssueDate}
-                      onChange={(e) => setFormIssueDate(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-navy-900"
+                      required
+                      value={toYmd(formHeldFrom)}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setFormHeldFrom(formatDateToEnglish(e.target.value));
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-navy-900 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                      <span>Held To *</span>
+                      {formHeldTo && (
+                        <span className="text-[10px] font-semibold text-gold-700 bg-gold-50 px-1.5 py-0.5 rounded border border-gold-200">
+                          {formatDateToEnglish(formHeldTo)}
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={toYmd(formHeldTo)}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setFormHeldTo(formatDateToEnglish(e.target.value));
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-navy-900 cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+                      <span>Issue Date *</span>
+                      {formIssueDate && (
+                        <span className="text-[10px] font-semibold text-gold-700 bg-gold-50 px-1.5 py-0.5 rounded border border-gold-200">
+                          {formatDateToEnglish(formIssueDate)}
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={toYmd(formIssueDate)}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setFormIssueDate(formatDateToEnglish(e.target.value));
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-navy-900 cursor-pointer"
                     />
                   </div>
                 </div>
