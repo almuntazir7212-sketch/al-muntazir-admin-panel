@@ -76,8 +76,11 @@ export const DataService = {
 
   async deleteStudent(id: string): Promise<boolean> {
     const supabase = createClient();
-    const { error } = await supabase.from('students').delete().eq('id', id);
+    const { data, error } = await supabase.from('students').delete().eq('id', id).select();
     if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error('Student record could not be deleted from database.');
+    }
     return true;
   },
 
@@ -173,13 +176,17 @@ export const DataService = {
     const nextNumber = Math.max(persistentCounter, highestInDb) + 1;
 
     // 4. Persist updated counter to settings table
-    await supabase
+    const { error: counterError } = await supabase
       .from('settings')
       .upsert({
         key: 'certificate_counter',
         value: { last_number: nextNumber, year },
         updated_at: new Date().toISOString(),
       });
+    if (counterError) {
+      console.error('Supabase certificate_counter upsert error:', counterError);
+      throw new Error(counterError.message || 'Failed to update certificate sequence counter');
+    }
 
     return `AMT-${year}-${String(nextNumber).padStart(4, '0')}`;
   },
@@ -277,6 +284,9 @@ export const DataService = {
       console.error('Supabase deleteCertificate error:', error);
       throw new Error(error.message || 'Failed to delete certificate');
     }
+    if (!data || data.length === 0) {
+      throw new Error('Certificate record was not found or could not be deleted.');
+    }
     return true;
   },
 
@@ -353,8 +363,11 @@ export const DataService = {
           .remove([decodeURIComponent(match[1])]);
       }
     }
-    const { error } = await supabase.from('courses').delete().eq('id', id);
+    const { data, error } = await supabase.from('courses').delete().eq('id', id).select();
     if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error('Course could not be deleted from database.');
+    }
     return true;
   },
 
@@ -406,8 +419,11 @@ export const DataService = {
           .remove([decodeURIComponent(match[1])]);
       }
     }
-    const { error } = await supabase.from('gallery_photos').delete().eq('id', id);
+    const { data, error } = await supabase.from('gallery_photos').delete().eq('id', id).select();
     if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error('Photo could not be deleted from database.');
+    }
     return true;
   },
 
@@ -480,8 +496,11 @@ export const DataService = {
       await supabase.storage.from('story-photos').remove(toRemove);
     }
 
-    const { error } = await supabase.from('success_stories').delete().eq('id', id);
+    const { data, error } = await supabase.from('success_stories').delete().eq('id', id).select();
     if (error) throw error;
+    if (!data || data.length === 0) {
+      throw new Error('Success story could not be deleted from database.');
+    }
     return true;
   },
 

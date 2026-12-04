@@ -181,10 +181,11 @@ export default function SettingsPage() {
     }
 
     const updatedInstitute = { ...institute, faqs: updatedFaqs };
-    setInstitute(updatedInstitute);
 
     try {
       await DataService.updateInstituteSettings(updatedInstitute);
+      const freshInstitute = await DataService.getInstituteSettings();
+      setInstitute(freshInstitute);
       showToast('FAQ items saved successfully!');
       setIsFaqModalOpen(false);
     } catch (err) {
@@ -197,10 +198,11 @@ export default function SettingsPage() {
     if (deleteConfirmFaqIndex === null) return;
     const updatedFaqs = institute.faqs.filter((_, i) => i !== deleteConfirmFaqIndex);
     const updatedInstitute = { ...institute, faqs: updatedFaqs };
-    setInstitute(updatedInstitute);
 
     try {
       await DataService.updateInstituteSettings(updatedInstitute);
+      const freshInstitute = await DataService.getInstituteSettings();
+      setInstitute(freshInstitute);
       showToast('FAQ item deleted.');
       setDeleteConfirmFaqIndex(null);
     } catch (err) {

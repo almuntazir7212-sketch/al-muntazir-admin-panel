@@ -90,7 +90,12 @@ function CertificatesContent() {
       const viewId = searchParams.get('view');
       if (viewId) {
         const found = certs.find((c) => c.id === viewId || c.certificate_id === viewId);
-        if (found) setViewingCertificate(found);
+        if (found) {
+          setViewingCertificate({
+            ...found,
+            logo_url: found.logo_url || sigs.logo_url || '/assets/logo.png',
+          });
+        }
       }
     } catch (err) {
       console.error('Error loading certificates data:', err);
@@ -119,7 +124,7 @@ function CertificatesContent() {
         setSelectedStudentId(std.id);
         setFormStudentName(std.student_name);
         setFormFatherName(std.father_name);
-        setFormCnic(std.cnic);
+        setFormCnic(formatCnic(std.cnic));
         setFormCourseName(std.course_name);
         setFormDuration(std.duration);
 
@@ -157,7 +162,7 @@ function CertificatesContent() {
     if (std) {
       setFormStudentName(std.student_name);
       setFormFatherName(std.father_name);
-      setFormCnic(std.cnic);
+      setFormCnic(formatCnic(std.cnic));
       setFormCourseName(std.course_name);
       setFormDuration(std.duration);
 
@@ -498,7 +503,12 @@ function CertificatesContent() {
                         <div className="flex items-center justify-end gap-1.5">
                           {/* View & Re-Print Flat Image Button */}
                           <button
-                            onClick={() => setViewingCertificate(cert)}
+                            onClick={() =>
+                              setViewingCertificate({
+                                ...cert,
+                                logo_url: cert.logo_url || signatories.logo_url || '/assets/logo.png',
+                              })
+                            }
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition-colors shadow-sm"
                             title="Generate & View Flat Image / Re-Print"
                           >
