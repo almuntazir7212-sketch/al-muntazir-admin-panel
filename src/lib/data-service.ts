@@ -373,12 +373,16 @@ export const DataService = {
 
   async updateCourseOrder(courses: Course[]): Promise<boolean> {
     const supabase = createClient();
-    for (let i = 0; i < courses.length; i++) {
-      await supabase
-        .from('courses')
-        .update({ display_order: i + 1 })
-        .eq('id', courses[i].id);
-    }
+    const results = await Promise.all(
+      courses.map((c, i) =>
+        supabase
+          .from('courses')
+          .update({ display_order: i + 1 })
+          .eq('id', c.id)
+      )
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw failed.error;
     return true;
   },
 
@@ -429,12 +433,16 @@ export const DataService = {
 
   async updateGalleryOrder(photos: GalleryPhoto[]): Promise<boolean> {
     const supabase = createClient();
-    for (let i = 0; i < photos.length; i++) {
-      await supabase
-        .from('gallery_photos')
-        .update({ sort_order: i + 1 })
-        .eq('id', photos[i].id);
-    }
+    const results = await Promise.all(
+      photos.map((p, i) =>
+        supabase
+          .from('gallery_photos')
+          .update({ sort_order: i + 1 })
+          .eq('id', p.id)
+      )
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) throw failed.error;
     return true;
   },
 

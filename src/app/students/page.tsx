@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import {
   Users,
   Search,
@@ -20,11 +20,13 @@ import {
 } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { Student, Course } from '@/types';
 import { DEFAULT_COURSES } from '@/lib/constants';
 import { formatCnic, isValidCnic, getCnicDigits } from '@/lib/certificate-generator';
 
 function StudentsContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [students, setStudents] = useState<Student[]>([]);
   const [courses, setCourses] = useState<Course[]>(DEFAULT_COURSES);
@@ -47,15 +49,10 @@ function StudentsContent() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const handledActionRef = useRef(false);
 
-  // Check URL query params for action=new
-  useEffect(() => {
-    if (searchParams.get('action') === 'new') {
-      openAddModal();
-    }
-  }, [searchParams]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [stds, crss] = await Promise.all([
         DataService.getStudents(),
@@ -68,11 +65,21 @@ function StudentsContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
+
+  useSupabaseSync(['students', 'courses'], () => loadData(true));
+
+  // Check URL query params for action=new (trigger once)
+  useEffect(() => {
+    if (!loading && searchParams.get('action') === 'new' && !handledActionRef.current) {
+      handledActionRef.current = true;
+      openAddModal();
+    }
+  }, [searchParams, loading]);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToastMessage({ text, type });
@@ -165,7 +172,8 @@ function StudentsContent() {
         showToast('New student added successfully!');
       }
       setIsModalOpen(false);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch {
       setFormError('Failed to save student. Please try again.');
     } finally {
@@ -179,7 +187,8 @@ function StudentsContent() {
       await DataService.deleteStudent(deleteConfirmStudent.id);
       showToast('Student deleted successfully.');
       setDeleteConfirmStudent(null);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch {
       showToast('Failed to delete student.', 'error');
     }

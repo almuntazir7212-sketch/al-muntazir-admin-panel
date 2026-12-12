@@ -1,5 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr';
 
+let cachedClient: ReturnType<typeof createBrowserClient> | null = null;
+
 export const isSupabaseConfigured = () => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -7,8 +9,20 @@ export const isSupabaseConfigured = () => {
 };
 
 export const createClient = () => {
+  if (cachedClient) return cachedClient;
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-key';
 
-  return createBrowserClient(url, key);
+  cachedClient = createBrowserClient(url, key, {
+    global: {
+      fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+        fetch(input, {
+          ...init,
+          cache: 'no-store',
+        }),
+    },
+  });
+
+  return cachedClient;
 };

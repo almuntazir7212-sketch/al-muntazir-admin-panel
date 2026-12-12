@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
+import { useSearchParams, useRouter } from 'next/navigation';
 import {
   Award,
   Search,
@@ -23,13 +23,16 @@ import {
 } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { Certificate, Student, Course, SignatoriesSettings } from '@/types';
 import { DEFAULT_COURSES, DEFAULT_SIGNATORIES } from '@/lib/constants';
 import { CertificateModal } from '@/components/certificate/CertificateModal';
 import { formatCnic, formatDateToEnglish, toYmd, isValidCnic, getCnicDigits } from '@/lib/certificate-generator';
 
 function CertificatesContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const handledActionRef = useRef(false);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [courses, setCourses] = useState<Course[]>(DEFAULT_COURSES);
@@ -73,7 +76,8 @@ function CertificatesContent() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [certs, stds, crss, sigs] = await Promise.all([
         DataService.getCertificates(),
@@ -86,15 +90,17 @@ function CertificatesContent() {
       setCourses(crss);
       setSignatories(sigs);
 
-      // Check view query param
-      const viewId = searchParams.get('view');
-      if (viewId) {
-        const found = certs.find((c) => c.id === viewId || c.certificate_id === viewId);
-        if (found) {
-          setViewingCertificate({
-            ...found,
-            logo_url: found.logo_url || sigs.logo_url || '/assets/logo.png',
-          });
+      // Check view query param only on initial load
+      if (!silent) {
+        const viewId = searchParams.get('view');
+        if (viewId) {
+          const found = certs.find((c) => c.id === viewId || c.certificate_id === viewId);
+          if (found) {
+            setViewingCertificate({
+              ...found,
+              logo_url: found.logo_url || sigs.logo_url || '/assets/logo.png',
+            });
+          }
         }
       }
     } catch (err) {
@@ -102,19 +108,24 @@ function CertificatesContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchParams]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
-  // Check URL query params for action=new & studentId
+  useSupabaseSync(['certificates', 'students', 'courses', 'settings'], () =>
+    loadData(true)
+  );
+
+  // Check URL query params for action=new & studentId (trigger once when loaded)
   useEffect(() => {
-    if (searchParams.get('action') === 'new') {
+    if (!loading && searchParams.get('action') === 'new' && !handledActionRef.current) {
+      handledActionRef.current = true;
       const paramStudentId = searchParams.get('studentId');
       openGenerateModal(paramStudentId || undefined);
     }
-  }, [searchParams, students, courses]);
+  }, [searchParams, loading]);
 
   const openGenerateModal = (initialStudentId?: string) => {
     setFormError(null);
@@ -246,7 +257,8 @@ function CertificatesContent() {
 
       setIsGenerateModalOpen(false);
       showToast(`Certificate ${certId} issued successfully!`);
-      await loadData();
+      await loadData(true);
+      router.refresh();
 
       // Open on-demand view modal immediately with transparent crest logo
       setViewingCertificate({
@@ -277,7 +289,8 @@ function CertificatesContent() {
         `Certificate marked as ${newStatus === 'active' ? 'Active / Verified' : 'Revoked'}.`
       );
       setStatusToggleCert(null);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch {
       showToast('Failed to update certificate status.', 'error');
     }
@@ -289,7 +302,8 @@ function CertificatesContent() {
       await DataService.deleteCertificate(deleteConfirmCert.id);
       showToast(`Certificate record ${deleteConfirmCert.certificate_id} deleted.`);
       setDeleteConfirmCert(null);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to delete certificate record.';
       showToast(msg, 'error');

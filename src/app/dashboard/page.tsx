@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Users,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { Student, Certificate } from '@/types';
 import { INSTITUTE_DETAILS } from '@/lib/constants';
 import { formatCnic } from '@/lib/certificate-generator';
@@ -29,28 +30,33 @@ export default function DashboardPage() {
   const [coursesCount, setCoursesCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const loadDashboardData = async () => {
-      try {
-        const [stds, certs, gallery, crss] = await Promise.all([
-          DataService.getStudents(),
-          DataService.getCertificates(),
-          DataService.getGalleryPhotos(),
-          DataService.getCourses(),
-        ]);
-        setStudents(stds);
-        setCertificates(certs);
-        setGalleryCount(gallery.length);
-        setCoursesCount(crss.length);
-      } catch (err) {
-        console.error('Dashboard data load error:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadDashboardData();
+  const loadDashboardData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [stds, certs, gallery, crss] = await Promise.all([
+        DataService.getStudents(),
+        DataService.getCertificates(),
+        DataService.getGalleryPhotos(),
+        DataService.getCourses(),
+      ]);
+      setStudents(stds);
+      setCertificates(certs);
+      setGalleryCount(gallery.length);
+      setCoursesCount(crss.length);
+    } catch (err) {
+      console.error('Dashboard data load error:', err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadDashboardData();
+  }, [loadDashboardData]);
+
+  useSupabaseSync(['students', 'certificates', 'gallery_photos', 'courses'], () =>
+    loadDashboardData(true)
+  );
 
   const totalStudents = students.length;
   const totalCertificates = certificates.length;

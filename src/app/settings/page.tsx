@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Settings,
   ShieldCheck,
@@ -32,6 +33,7 @@ import {
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
 import { useAuth } from '@/context/AuthContext';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import {
   SignatoriesSettings,
   InstituteSettings,
@@ -42,6 +44,7 @@ import {
 } from '@/lib/constants';
 
 export default function SettingsPage() {
+  const router = useRouter();
   const { updatePassword } = useAuth();
   const [activeSection, setActiveSection] = useState<
     'institute' | 'contact' | 'content' | 'faq' | 'signatories' | 'security'
@@ -49,12 +52,25 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
 
   // Signatories State
-  const [signatories, setSignatories] = useState<SignatoriesSettings>(DEFAULT_SIGNATORIES);
+  const [signatories, setSignatoriesState] = useState<SignatoriesSettings>(DEFAULT_SIGNATORIES);
   const [savingSignatories, setSavingSignatories] = useState(false);
 
   // Institute Settings State (All Editable!)
-  const [institute, setInstitute] = useState<InstituteSettings>(DEFAULT_INSTITUTE_SETTINGS);
+  const [institute, setInstituteState] = useState<InstituteSettings>(DEFAULT_INSTITUTE_SETTINGS);
   const [savingInstitute, setSavingInstitute] = useState(false);
+
+  const dirtySignatoriesRef = useRef(false);
+  const dirtyInstituteRef = useRef(false);
+
+  const setSignatories: React.Dispatch<React.SetStateAction<SignatoriesSettings>> = (val) => {
+    dirtySignatoriesRef.current = true;
+    setSignatoriesState(val);
+  };
+
+  const setInstitute: React.Dispatch<React.SetStateAction<InstituteSettings>> = (val) => {
+    dirtyInstituteRef.current = true;
+    setInstituteState(val);
+  };
 
   // Password State
   const [newPassword, setNewPassword] = useState('');
@@ -82,26 +98,38 @@ export default function SettingsPage() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const loadAllSettings = async () => {
+  const loadAllSettings = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [sigs, inst] = await Promise.all([
         DataService.getSignatoriesSettings(),
         DataService.getInstituteSettings(),
       ]);
-      setSignatories(sigs);
-      setInstitute(inst);
+      if (!silent || !dirtySignatoriesRef.current) {
+        dirtySignatoriesRef.current = false;
+        setSignatoriesState(sigs);
+      }
+      if (!silent || !dirtyInstituteRef.current) {
+        dirtyInstituteRef.current = false;
+        setInstituteState(inst);
+      }
     } catch (err) {
       console.error('Failed to load settings:', err);
-      showToast('Failed to load settings from Supabase.', 'error');
+      if (!silent) showToast('Failed to load settings from Supabase.', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadAllSettings();
-  }, []);
+  }, [loadAllSettings]);
+
+  useSupabaseSync(['settings'], () => {
+    if (!savingInstitute && !savingSignatories) {
+      loadAllSettings(true);
+    }
+  });
 
   // 1. Save Signatories
   const handleSaveSignatories = async (e: React.FormEvent) => {
@@ -109,6 +137,10 @@ export default function SettingsPage() {
     setSavingSignatories(true);
     try {
       await DataService.updateSignatoriesSettings(signatories);
+      const freshSigs = await DataService.getSignatoriesSettings();
+      dirtySignatoriesRef.current = false;
+      setSignatoriesState(freshSigs);
+      router.refresh();
       showToast('Certificate signatories and assets saved! Applied to all future certificates.');
     } catch (err) {
       console.error(err);
@@ -140,6 +172,10 @@ export default function SettingsPage() {
     setSavingInstitute(true);
     try {
       await DataService.updateInstituteSettings(institute);
+      const freshInstitute = await DataService.getInstituteSettings();
+      dirtyInstituteRef.current = false;
+      setInstituteState(freshInstitute);
+      router.refresh();
       showToast('Website content and institute settings updated successfully!');
     } catch (err) {
       console.error(err);
@@ -185,7 +221,9 @@ export default function SettingsPage() {
     try {
       await DataService.updateInstituteSettings(updatedInstitute);
       const freshInstitute = await DataService.getInstituteSettings();
-      setInstitute(freshInstitute);
+      dirtyInstituteRef.current = false;
+      setInstituteState(freshInstitute);
+      router.refresh();
       showToast('FAQ items saved successfully!');
       setIsFaqModalOpen(false);
     } catch (err) {
@@ -202,7 +240,9 @@ export default function SettingsPage() {
     try {
       await DataService.updateInstituteSettings(updatedInstitute);
       const freshInstitute = await DataService.getInstituteSettings();
-      setInstitute(freshInstitute);
+      dirtyInstituteRef.current = false;
+      setInstituteState(freshInstitute);
+      router.refresh();
       showToast('FAQ item deleted.');
       setDeleteConfirmFaqIndex(null);
     } catch (err) {

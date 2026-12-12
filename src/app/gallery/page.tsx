@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   Image as ImageIcon,
   Upload,
@@ -19,9 +20,11 @@ import {
 } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { GalleryPhoto } from '@/types';
 
 export default function GalleryPage() {
+  const router = useRouter();
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [folders, setFolders] = useState<string[]>(['General', 'Welding Practical', 'Electrical Workshop', 'Pipe Fitting']);
   const [activeFolderFilter, setActiveFolderFilter] = useState('ALL');
@@ -51,7 +54,8 @@ export default function GalleryPage() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [data, folderList] = await Promise.all([
         DataService.getGalleryPhotos(),
@@ -64,11 +68,13 @@ export default function GalleryPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
+
+  useSupabaseSync(['gallery_photos'], () => loadData(true));
 
   const openUploadModal = () => {
     setSelectedFolder(folders[0] || 'General');
@@ -139,7 +145,8 @@ export default function GalleryPage() {
 
       showToast(`Photo uploaded successfully to "${folderToUse}"!`);
       setIsUploadModalOpen(false);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch (err) {
       console.error('Upload error:', err);
       setFormError('Failed to upload photo. Please check your connection.');
@@ -154,23 +161,41 @@ export default function GalleryPage() {
       await DataService.deleteGalleryPhoto(deleteConfirmPhoto.id, deleteConfirmPhoto.photo_url);
       showToast('Photo permanently deleted from gallery and storage.');
       setDeleteConfirmPhoto(null);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch {
       showToast('Failed to delete photo.', 'error');
     }
   };
 
   const handleMove = async (index: number, direction: 'up' | 'down') => {
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    const visibleItem = filteredPhotos[index];
+    if (!visibleItem) return;
+    const realIndex = photos.findIndex((p) => p.id === visibleItem.id);
+    if (realIndex === -1) return;
+
+    const targetIndex = direction === 'up' ? realIndex - 1 : realIndex + 1;
     if (targetIndex < 0 || targetIndex >= photos.length) return;
 
     const reordered = [...photos];
-    const [moved] = reordered.splice(index, 1);
+    const [moved] = reordered.splice(realIndex, 1);
     reordered.splice(targetIndex, 0, moved);
 
-    setPhotos(reordered);
-    await DataService.updateGalleryOrder(reordered);
-    showToast('Gallery display order updated.');
+    const reorderedWithSort = reordered.map((p, idx) => ({
+      ...p,
+      sort_order: idx + 1,
+    }));
+
+    setPhotos(reorderedWithSort);
+    try {
+      await DataService.updateGalleryOrder(reorderedWithSort);
+      showToast('Gallery display order updated.');
+      router.refresh();
+    } catch (err) {
+      console.error('Failed to update gallery order:', err);
+      showToast('Failed to save gallery order.', 'error');
+      await loadData(true);
+    }
   };
 
   // Filter photos by active folder

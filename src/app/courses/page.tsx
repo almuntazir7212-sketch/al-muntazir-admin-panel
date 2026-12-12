@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   BookOpen,
   PlusCircle,
@@ -25,9 +26,11 @@ import {
 } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { Course } from '@/types';
 
 export default function CoursesPage() {
+  const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,22 +65,24 @@ export default function CoursesPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const loadCourses = async () => {
+  const loadCourses = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await DataService.getCourses();
       setCourses(data);
     } catch (err) {
       console.error('Failed to load courses:', err);
-      showToast('Failed to load courses from Supabase.', 'error');
+      if (!silent) showToast('Failed to load courses from Supabase.', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadCourses();
-  }, []);
+  }, [loadCourses]);
+
+  useSupabaseSync(['courses'], () => loadCourses(true));
 
   // Filter courses
   const filteredCourses = courses.filter((c) => {
@@ -182,7 +187,8 @@ export default function CoursesPage() {
       }
 
       setIsModalOpen(false);
-      await loadCourses();
+      await loadCourses(true);
+      router.refresh();
     } catch (err: any) {
       console.error('Error saving course:', err);
       showToast(err.message || 'Failed to save course.', 'error');
@@ -199,7 +205,8 @@ export default function CoursesPage() {
       await DataService.deleteCourse(deleteTarget.id, deleteTarget.photo_url);
       showToast(`Course "${deleteTarget.course_name}" deleted permanently.`);
       setDeleteTarget(null);
-      await loadCourses();
+      await loadCourses(true);
+      router.refresh();
     } catch (err: any) {
       console.error('Failed to delete course:', err);
       showToast(err.message || 'Failed to delete course.', 'error');
@@ -210,22 +217,33 @@ export default function CoursesPage() {
 
   // Handle Move Up / Down
   const handleMove = async (index: number, direction: 'up' | 'down') => {
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    const visibleItem = filteredCourses[index];
+    if (!visibleItem) return;
+    const realIndex = courses.findIndex((c) => c.id === visibleItem.id);
+    if (realIndex === -1) return;
+
+    const targetIndex = direction === 'up' ? realIndex - 1 : realIndex + 1;
     if (targetIndex < 0 || targetIndex >= courses.length) return;
 
     const newCourses = [...courses];
-    const temp = newCourses[index];
-    newCourses[index] = newCourses[targetIndex];
+    const temp = newCourses[realIndex];
+    newCourses[realIndex] = newCourses[targetIndex];
     newCourses[targetIndex] = temp;
 
-    setCourses(newCourses);
+    const reorderedWithIndex = newCourses.map((c, idx) => ({
+      ...c,
+      display_order: idx + 1,
+    }));
+
+    setCourses(reorderedWithIndex);
     try {
-      await DataService.updateCourseOrder(newCourses);
+      await DataService.updateCourseOrder(reorderedWithIndex);
       showToast('Course order updated.');
+      router.refresh();
     } catch (err) {
       console.error('Failed to update course order:', err);
       showToast('Failed to save updated order.', 'error');
-      await loadCourses();
+      await loadCourses(true);
     }
   };
 
@@ -238,6 +256,8 @@ export default function CoursesPage() {
         prev.map((c) => (c.id === course.id ? { ...c, is_active: newStatus } : c))
       );
       showToast(`Course "${course.course_name}" marked as ${newStatus ? 'Active' : 'Inactive'}.`);
+      await loadCourses(true);
+      router.refresh();
     } catch (err) {
       console.error('Failed to toggle course active status:', err);
       showToast('Failed to update status.', 'error');
@@ -285,7 +305,7 @@ export default function CoursesPage() {
 
           <div className="flex items-center gap-3">
             <button
-              onClick={loadCourses}
+              onClick={() => loadCourses()}
               disabled={loading}
               className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:text-navy-900 hover:bg-slate-50 transition-colors"
               title="Refresh Courses"

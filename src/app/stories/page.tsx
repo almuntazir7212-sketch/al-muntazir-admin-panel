@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Sparkles,
   PlusCircle,
@@ -18,9 +19,11 @@ import {
 } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
+import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { SuccessStory } from '@/types';
 
 export default function StoriesPage() {
+  const router = useRouter();
   const [stories, setStories] = useState<SuccessStory[]>([]);
   const [folders, setFolders] = useState<string[]>(['General', 'Gulf Placements', 'Industrial Placements', 'KAPCO Kot Addu']);
   const [activeFolderFilter, setActiveFolderFilter] = useState('ALL');
@@ -50,7 +53,8 @@ export default function StoriesPage() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [storyList, folderList] = await Promise.all([
         DataService.getStories(),
@@ -63,11 +67,13 @@ export default function StoriesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
+
+  useSupabaseSync(['success_stories'], () => loadData(true));
 
   const openAddModal = () => {
     setSelectedFolder(folders[0] || 'General');
@@ -146,7 +152,8 @@ export default function StoriesPage() {
 
       showToast(`${isVideoFile ? 'Video clip' : 'Photo'} uploaded successfully to "${folderToUse}"!`);
       setIsModalOpen(false);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : 'Failed to save success story.');
     } finally {
@@ -164,7 +171,8 @@ export default function StoriesPage() {
       );
       showToast('Story and media file removed from storage.');
       setDeleteConfirmStory(null);
-      await loadData();
+      await loadData(true);
+      router.refresh();
     } catch {
       showToast('Failed to delete success story.', 'error');
     }
