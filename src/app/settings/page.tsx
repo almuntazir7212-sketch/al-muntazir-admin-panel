@@ -41,6 +41,8 @@ import {
 import {
   DEFAULT_SIGNATORIES,
   DEFAULT_INSTITUTE_SETTINGS,
+  OFFICIAL_LOGO_URL,
+  resolveOfficialLogoUrl,
 } from '@/lib/constants';
 
 export default function SettingsPage() {
@@ -1164,15 +1166,11 @@ export default function SettingsPage() {
                     <div className="flex items-center gap-3">
                       <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white p-1 flex items-center justify-center overflow-hidden shadow-inner">
                         <img
-                          src={
-                            signatories.logo_url && !signatories.logo_url.includes('1796028779033-hfcwnk6')
-                              ? signatories.logo_url
-                              : '/assets/logo.png'
-                          }
+                          src={resolveOfficialLogoUrl(signatories.logo_url)}
                           alt="Institute Logo"
                           className="max-h-full max-w-full object-contain"
                           onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = '/assets/logo.png';
+                            (e.currentTarget as HTMLImageElement).src = OFFICIAL_LOGO_URL;
                           }}
                         />
                       </div>

@@ -25,7 +25,7 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { DataService } from '@/lib/data-service';
 import { useSupabaseSync } from '@/hooks/useSupabaseSync';
 import { Certificate, Student, Course, SignatoriesSettings } from '@/types';
-import { DEFAULT_COURSES, DEFAULT_SIGNATORIES } from '@/lib/constants';
+import { DEFAULT_COURSES, DEFAULT_SIGNATORIES, resolveOfficialLogoUrl } from '@/lib/constants';
 import { CertificateModal } from '@/components/certificate/CertificateModal';
 import { formatCnic, formatDateToEnglish, toYmd, isValidCnic, getCnicDigits } from '@/lib/certificate-generator';
 
@@ -98,7 +98,7 @@ function CertificatesContent() {
           if (found) {
             setViewingCertificate({
               ...found,
-              logo_url: found.logo_url || sigs.logo_url || '/assets/logo.png',
+              logo_url: resolveOfficialLogoUrl(found.logo_url || sigs.logo_url),
             });
           }
         }
@@ -263,7 +263,7 @@ function CertificatesContent() {
       // Open on-demand view modal immediately with transparent crest logo
       setViewingCertificate({
         ...newCert,
-        logo_url: sigs.logo_url || '/assets/logo.png',
+        logo_url: resolveOfficialLogoUrl(sigs.logo_url),
       });
     } catch (err: unknown) {
       console.error('Failed to generate certificate:', err);
@@ -520,7 +520,7 @@ function CertificatesContent() {
                             onClick={() =>
                               setViewingCertificate({
                                 ...cert,
-                                logo_url: cert.logo_url || signatories.logo_url || '/assets/logo.png',
+                                logo_url: resolveOfficialLogoUrl(cert.logo_url || signatories.logo_url),
                               })
                             }
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition-colors shadow-sm"

@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { Certificate } from '@/types';
+import { OFFICIAL_LOGO_URL, resolveOfficialLogoUrl } from './constants';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -111,15 +112,57 @@ export function toYmd(dateStr: string): string {
   return '';
 }
 
-// Load image helper
+// Load image helper (awaits decode so canvas draw never captures an unready frame)
 const loadImage = (src: string): Promise<HTMLImageElement> => {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = async () => {
+      try {
+        if (typeof img.decode === 'function') {
+          await img.decode();
+        }
+      } catch {
+        // Ignore decode rejection for non-standard data URLs
+      }
+      resolve(img);
+    };
     img.onerror = (e) => reject(e);
     img.src = src;
   });
+};
+
+// Loads the official logo with automatic fallback to the bundled crest PNG
+const loadOfficialLogo = async (rawUrl?: string | null): Promise<HTMLImageElement> => {
+  const resolved = resolveOfficialLogoUrl(rawUrl);
+  const bundledFallback = `${OFFICIAL_LOGO_URL}?v=20261219`;
+  const primary = resolved === OFFICIAL_LOGO_URL ? bundledFallback : resolved;
+  try {
+    return await loadImage(primary);
+  } catch {
+    return await loadImage(bundledFallback);
+  }
+};
+
+// Draws an image preserving aspect ratio centered inside a square box
+const drawContain = (
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number
+) => {
+  const nw = img.naturalWidth || boxW;
+  const nh = img.naturalHeight || boxH;
+  const ratio = Math.min(boxW / nw, boxH / nh);
+  const drawW = nw * ratio;
+  const drawH = nh * ratio;
+  const drawX = boxX + (boxW - drawW) / 2;
+  const drawY = boxY + (boxH - drawH) / 2;
+  ctx.drawImage(img, drawX, drawY, drawW, drawH);
 };
 
 /**
@@ -202,30 +245,26 @@ export async function generateFlatCertificateImage(
     ctx.restore();
   }
 
-  // 3. Central Watermark (Institute Logo, 320x320 pt, subtle opacity)
-  const logoSource = cert.logo_url || '/assets/logo.png';
+  // 3. Central Watermark & 4. Logo Top-Left (bundled official crest fallback guaranteed)
   try {
-    const logoImg = await loadImage(logoSource);
+    const logoImg = await loadOfficialLogo(cert.logo_url);
+
+    // 3. Central Watermark (Institute Crest, 320x320 pt box, ~9% opacity)
     ctx.save();
-    ctx.globalAlpha = 0.08;
+    ctx.globalAlpha = 0.09;
     const wmSize = s(320);
     const wmX = (canvas.width - wmSize) / 2;
     const wmY = (canvas.height - wmSize) / 2 + s(10);
-    ctx.drawImage(logoImg, wmX, wmY, wmSize, wmSize);
+    drawContain(ctx, logoImg, wmX, wmY, wmSize, wmSize);
     ctx.restore();
-  } catch (e) {
-    console.warn('Could not load watermark logo:', e);
-  }
 
-  // 4. Logo Top-Left (76x76 pt)
-  try {
-    const logoImg = await loadImage(logoSource);
+    // 4. Logo Top-Left (76x76 pt box, preserving crest aspect ratio)
     const logoSize = s(76);
     const logoX = s(46);
     const logoY = s(44);
-    ctx.drawImage(logoImg, logoX, logoY, logoSize, logoSize);
+    drawContain(ctx, logoImg, logoX, logoY, logoSize, logoSize);
   } catch (e) {
-    console.warn('Could not load header logo:', e);
+    console.warn('Could not load official certificate logo:', e);
   }
 
   // 5. QR Code Top-Right with Styled Certificate ID (opposite logo)

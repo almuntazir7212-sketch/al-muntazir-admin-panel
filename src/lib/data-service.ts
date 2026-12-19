@@ -11,6 +11,7 @@ import {
   DEFAULT_COURSES,
   DEFAULT_SIGNATORIES,
   DEFAULT_INSTITUTE_SETTINGS,
+  resolveOfficialLogoUrl,
 } from './constants';
 import { createClient } from './supabase/client';
 import { toYmd, formatCnic } from './certificate-generator';
@@ -532,10 +533,7 @@ export const DataService = {
 
     if (!error && data?.value) {
       const val = data.value;
-      const logoUrl =
-        !val.logo_url || val.logo_url.includes('1796028779033-hfcwnk6')
-          ? DEFAULT_SIGNATORIES.logo_url
-          : val.logo_url;
+      const logoUrl = resolveOfficialLogoUrl(val.logo_url);
 
       return {
         ...DEFAULT_SIGNATORIES,

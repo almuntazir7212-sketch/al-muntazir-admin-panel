@@ -14,6 +14,31 @@ export const INSTITUTE_DETAILS = {
   adminDomain: "admin.almuntazirttc.com",
 };
 
+export const OFFICIAL_LOGO_URL = "/assets/logo.png";
+
+const BLOCKED_LOGO_PATTERNS = [
+  "1796028779033-hfcwnk6",
+  "1796486961784-p8gayh3",
+  "test-logo",
+  "test_logo",
+  "testlogo",
+  "placeholder",
+];
+
+/**
+ * Resolves the institute logo URL, stripping known test/placeholder URLs
+ * and guaranteeing a fallback to the bundled official transparent crest.
+ */
+export function resolveOfficialLogoUrl(rawUrl?: string | null): string {
+  const candidate = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!candidate) return OFFICIAL_LOGO_URL;
+  const lower = candidate.toLowerCase();
+  if (BLOCKED_LOGO_PATTERNS.some((pattern) => lower.includes(pattern))) {
+    return OFFICIAL_LOGO_URL;
+  }
+  return candidate;
+}
+
 export const DEFAULT_SIGNATORIES: SignatoriesSettings = {
   left_signatory_name: "TALHA HUSSAIN",
   left_signatory_title: "Workshop Incharge",
@@ -22,7 +47,7 @@ export const DEFAULT_SIGNATORIES: SignatoriesSettings = {
   right_signatory_title: "Project Incharge",
   right_signature_url: "/assets/signature_imdad.png",
   stamp_url: "/assets/stamp.png",
-  logo_url: "/assets/logo.png",
+  logo_url: OFFICIAL_LOGO_URL,
 };
 
 export const DEFAULT_INSTITUTE_SETTINGS: InstituteSettings = {
